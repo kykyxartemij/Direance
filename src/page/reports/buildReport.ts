@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { applyMappingMultiSheet } from '@/page/mapping/applyMapping';
-import type { MappingModel, SourceLayout } from '@/models/mapping.models';
+import { DEFAULT_MAPPING_CONFIG, type MappingConfig, type SourceLayout } from '@/models/mapping.models';
 import type { ConnectionLightModel, ConnectionSheet, ConnectionFetchResult } from '@/models/connection.models';
 import type { UploadedReport, MappedReport } from '@/providers/ReportProvider/types';
 
@@ -19,13 +19,13 @@ export function buildSheetsWorkbook(sheets: ConnectionSheet[]): { workbook: XLSX
   return { workbook, activeSheet, rowIndents };
 }
 
-export function buildMappedReport(report: Pick<UploadedReport, 'workbook'>, mapping: MappingModel): MappedReport {
-  const sheetsConfig = mapping.config.sheetsConfig ?? {};
+export function buildMappedReport(report: Pick<UploadedReport, 'workbook'>, config: MappingConfig): MappedReport {
+  const sheetsConfig = config.sheetsConfig ?? {};
   const skippedSheets = report.workbook.SheetNames.filter((s) => sheetsConfig[s]?.mode === 'skip');
   const usedSheets = report.workbook.SheetNames.filter((s) => sheetsConfig[s]?.mode !== 'skip');
   const effectiveSheets = usedSheets.length > 0 ? usedSheets : [report.workbook.SheetNames[0]];
 
-  const applied = applyMappingMultiSheet(report.workbook, effectiveSheets, mapping.config);
+  const applied = applyMappingMultiSheet(report.workbook, effectiveSheets, config);
 
   // Build a real single-sheet workbook from the applied output.
   // Report view (ExcelViewer) and export step both read from this.
@@ -48,17 +48,14 @@ function withAllValueColumns(layout: SourceLayout): SourceLayout {
 }
 
 // Period count comes from fetch filters, so a layout saved from a shorter sample must not cap columns.
-function forConnectionFetch(mapping: MappingModel): MappingModel {
-  const { sourceLayout, sheetLayouts } = mapping.config;
+function forConnectionFetch(config: MappingConfig): MappingConfig {
+  const { sourceLayout, sheetLayouts } = config;
   return {
-    ...mapping,
-    config: {
-      ...mapping.config,
-      sourceLayout: withAllValueColumns(sourceLayout),
-      sheetLayouts: sheetLayouts && Object.fromEntries(
-        Object.entries(sheetLayouts).map(([name, layout]) => [name, withAllValueColumns(layout)]),
-      ),
-    },
+    ...config,
+    sourceLayout: withAllValueColumns(sourceLayout),
+    sheetLayouts: sheetLayouts && Object.fromEntries(
+      Object.entries(sheetLayouts).map(([name, layout]) => [name, withAllValueColumns(layout)]),
+    ),
   };
 }
 
@@ -80,6 +77,7 @@ export function buildConnectionReport(connection: ConnectionLightModel, data: Co
     rowIndents,
     mapping: data.mapping ?? undefined,
   };
-  if (data.mapping) report.mapped = buildMappedReport(report, forConnectionFetch(data.mapping));
+  // Mapping is optional: without one, rows and period columns show as the source sent them.
+  report.mapped = buildMappedReport(report, forConnectionFetch(data.mapping?.config ?? DEFAULT_MAPPING_CONFIG));
   return report;
 }

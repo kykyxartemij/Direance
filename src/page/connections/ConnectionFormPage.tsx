@@ -41,18 +41,18 @@ type FormValues = {
 
   meritApiKey?:  string;
   meritApiId?:   string;
-  meritDepFilter?: string;
 
   odooUrl?:           string;
   odooDb?:            string;
   odooUsername?:      string;
-  odooPassword?:      string;
-  odooJournalIds?:    string;
-  odooAccountPrefix?: string;
+  odooApiKey?:        string;
 };
 
 const REPORT_TYPE_OPTIONS = REPORT_TYPES.map((r) => ({ label: REPORT_TYPE_LABELS[r], value: r }));
 const CONNECTION_TYPE_OPTIONS = CONNECTION_TYPES.map((t) => ({ label: CONNECTION_TYPE_LABELS[t], value: t }));
+
+const MERIT_API_HELP = { href: 'https://api.merit.ee/connecting-robots/reference-manual/authentication/', label: 'Merit guide' };
+const ODOO_API_HELP = { href: 'https://www.odoo.com/documentation/19.0/developer/reference/external_api.html#api-keys', label: 'Odoo guide' };
 
 function isMeritType(type: ConnectionType | undefined): boolean {
   return type === 'merit_estonia' || type === 'merit_poland';
@@ -71,8 +71,8 @@ const formSchema = yup.object({
 
   odooUrl:      yup.string().when('type', { is: 'odoo', then: (s) => s.url('Must be a valid URL').required('URL is required') }),
   odooDb:       yup.string().when('type', { is: 'odoo', then: (s) => s.required('Database is required') }),
-  odooUsername: yup.string().when('type', { is: 'odoo', then: (s) => s.required('Username is required') }),
-  odooPassword: yup.string().when(['type', 'usePreviousSecret'], { is: (t: string, kept: boolean) => t === 'odoo' && !kept, then: (s) => s.required('Password is required') }),
+  odooUsername: yup.string().when(['type', 'usePreviousSecret'], { is: (t: string, kept: boolean) => t === 'odoo' && !kept, then: (s) => s.required('Login email is required') }),
+  odooApiKey:   yup.string().when(['type', 'usePreviousSecret'], { is: (t: string, kept: boolean) => t === 'odoo' && !kept, then: (s) => s.required('API key is required') }),
 });
 
 // ==== Page ====
@@ -113,7 +113,6 @@ interface ConnectionFormProps {
 
 function ConnectionForm({ id, existing, isEdit, onSuccess }: ConnectionFormProps) {
   const odooCfg  = existing?.type === 'odoo' ? (existing.config as Record<string, unknown>) : undefined;
-  const meritCfg = isMeritType(existing?.type as ConnectionType) ? (existing?.config as Record<string, unknown>) : undefined;
 
   const methods = useForm<FormValues>({
     resolver: yupResolver(formSchema) as Resolver<FormValues>,
@@ -127,14 +126,11 @@ function ConnectionForm({ id, existing, isEdit, onSuccess }: ConnectionFormProps
 
       meritApiKey:    '',
       meritApiId:     '',
-      meritDepFilter: (meritCfg?.depFilter as string) ?? '',
 
       odooUrl:           (odooCfg?.url as string) ?? '',
       odooDb:             (odooCfg?.db as string) ?? '',
-      odooUsername:       (odooCfg?.username as string) ?? '',
-      odooPassword:       '',
-      odooJournalIds:     Array.isArray(odooCfg?.journalIds) ? (odooCfg.journalIds as number[]).join(',') : '',
-      odooAccountPrefix: (odooCfg?.accountPrefix as string) ?? '',
+      odooUsername:       '',
+      odooApiKey:         '',
     },
   });
 
@@ -158,24 +154,13 @@ function ConnectionForm({ id, existing, isEdit, onSuccess }: ConnectionFormProps
   const updateMutation = useUpdateConnection({ meta: { successMessage: 'Connection saved', errorMessage: 'Failed to save connection' } });
 
   async function onSave(data: FormValues) {
-    const journalIds = (data.odooJournalIds ?? '')
-      .split(',')
-      .map((s) => Number(s.trim()))
-      .filter((n) => Number.isFinite(n));
-
     const config = data.type === 'odoo'
-      ? {
-          url: data.odooUrl!,
-          db: data.odooDb!,
-          username: data.odooUsername!,
-          ...(journalIds.length > 0 ? { journalIds } : {}),
-          ...(data.odooAccountPrefix ? { accountPrefix: data.odooAccountPrefix } : {}),
-        }
-      : { ...(data.meritDepFilter ? { depFilter: data.meritDepFilter } : {}) };
+      ? { url: data.odooUrl!, db: data.odooDb! }
+      : {};
 
     const secret = isMeritType(data.type)
       ? { apiKey: data.meritApiKey ?? '', apiId: data.meritApiId ?? '' }
-      : { password: data.odooPassword ?? '' };
+      : { username: data.odooUsername ?? '', apiKey: data.odooApiKey ?? '' };
 
     const baseBody = {
       name:       data.name,
@@ -232,7 +217,18 @@ function ConnectionForm({ id, existing, isEdit, onSuccess }: ConnectionFormProps
       {isMeritType(type) && (
         <>
           <ArtDivider label={CONNECTION_TYPE_LABELS[type]} />
-          <ArtFormInput name="meritApiId" label="API ID" required={requireSecret} disabled={isEdit && usePreviousSecret} autoComplete="off" />
+          <ArtFormInput
+            name="meritApiId"
+            label="API ID"
+            helperText="Merit: Settings → API Settings (admin only)."
+            helpLink={MERIT_API_HELP}
+            className="art-field--secret"
+            required={requireSecret}
+            disabled={isEdit && usePreviousSecret}
+            autoComplete="off"
+            data-1p-ignore
+            data-lpignore="true"
+          />
           <ArtFormInput
             name="meritApiKey"
             label="API Key"
@@ -243,14 +239,6 @@ function ConnectionForm({ id, existing, isEdit, onSuccess }: ConnectionFormProps
             data-1p-ignore
             data-lpignore="true"
           />
-          {reportType === 'pnl' && (
-            <ArtFormInput
-              name="meritDepFilter"
-              label="Department filter"
-              placeholder="e.g. 10"
-              helperText="Used for every P&L on this connection. Leave blank for all departments."
-            />
-          )}
         </>
       )}
 
@@ -258,11 +246,11 @@ function ConnectionForm({ id, existing, isEdit, onSuccess }: ConnectionFormProps
         <>
           <ArtDivider label="Odoo" />
           <ArtFormInput name="odooUrl"      label="URL" placeholder="https://my-company.odoo.com" required autoComplete="off" />
-          <ArtFormInput name="odooDb"       label="Database" required autoComplete="off" />
-          <ArtFormInput name="odooUsername" label="Username" required autoComplete="off" />
+          <ArtFormInput name="odooDb"       label="Database" helperText="On Odoo Online, usually the part before .odoo.com, in lowercase." required autoComplete="off" />
           <ArtFormInput
-            name="odooPassword"
-            label="Password"
+            name="odooUsername"
+            label="Login email"
+            helperText="The Odoo user who created the API key."
             className="art-field--secret"
             required={requireSecret}
             disabled={isEdit && usePreviousSecret}
@@ -271,16 +259,16 @@ function ConnectionForm({ id, existing, isEdit, onSuccess }: ConnectionFormProps
             data-lpignore="true"
           />
           <ArtFormInput
-            name="odooJournalIds"
-            label="Journal IDs"
-            placeholder="1,2,5"
-            helperText="Separate with commas. Leave blank for all journals."
-          />
-          <ArtFormInput
-            name="odooAccountPrefix"
-            label="Account prefix"
-            placeholder="411"
-            helperText="Only include accounts whose code starts with this prefix."
+            name="odooApiKey"
+            label="API key"
+            helperText="Odoo: your avatar → My Profile → Account Security → New API Key."
+            helpLink={ODOO_API_HELP}
+            className="art-field--secret"
+            required={requireSecret}
+            disabled={isEdit && usePreviousSecret}
+            autoComplete="off"
+            data-1p-ignore
+            data-lpignore="true"
           />
         </>
       )}

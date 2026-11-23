@@ -1,12 +1,12 @@
 import 'dotenv/config';
 import { readFileSync } from 'node:fs';
-import { prisma } from '../../../src/lib/prisma';
-import { decryptSecret } from '../../../src/lib/crypto';
-import { runPnlConnectionDriver, runFinancialPositionConnectionDriver } from '../../../src/lib/connections';
-import { buildSheetsWorkbook } from '../../../src/page/reports/buildReport';
-import { applyMappingMultiSheet, autoDetectLayout, extractRowNames } from '../../../src/page/mapping/applyMapping';
-import { CreateMappingValidator, type MappingConfig, type RowMapping } from '../../../src/models/mapping.models';
-import type { ConnectionSecret, ConnectionType } from '../../../src/models/connection.models';
+import { prisma } from '../src/lib/prisma';
+import { decryptSecret } from '../src/lib/crypto';
+import { runPnlConnectionDriver, runFinancialPositionConnectionDriver } from '../src/lib/connections';
+import { buildSheetsWorkbook } from '../src/page/reports/buildReport';
+import { applyMappingMultiSheet, autoDetectLayout, extractRowNames } from '../src/page/mapping/applyMapping';
+import { CreateMappingValidator, type MappingConfig, type RowMapping } from '../src/models/mapping.models';
+import type { ConnectionSecret, ConnectionType } from '../src/models/connection.models';
 
 // ==== Connection report ====
 

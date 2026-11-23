@@ -2,8 +2,9 @@
 import 'server-only';
 import crypto from 'crypto';
 import type { RawReport } from './index';
-import { MERIT_BASE_URLS, type MeritConfig, type MeritSecret, type PnlFetchFiltersModel, type FinancialPositionFetchFiltersModel } from '@/models/connection.models';
+import { MERIT_BASE_URLS, type MeritSecret, type PnlFetchFiltersModel, type FinancialPositionFetchFiltersModel } from '@/models/connection.models';
 import { ApiError } from '@/models/api-error';
+import { resolvePeriods, balancePeriodEnds, balancePeriodLabel, pnlPeriods } from './periods';
 
 // ==== Merit.ee driver ====
 // Two separate functions, not one switch on reportType — getbalancerep
@@ -12,8 +13,7 @@ import { ApiError } from '@/models/api-error';
 // v1), the ONLY accepted fields are:
 //   getprofitrep:  EndDate (Str), PerCount (Int), DepFilter (Str, optional)
 //   getbalancerep: EndDate (Str), PerCount (Int) — no DepFilter
-// DepFilter lives on MeritConfig (connection-level, P&L connections only) —
-// see connection.models.ts. dateTo/dateFrom/periods are the universal fetch
+// DepFilter (department) is not sent: one P&L per company. dateTo/dateFrom/periods are the universal fetch
 // filters (see PnlFetchFiltersModel); this driver translates dateTo->EndDate
 // and periods->PerCount directly, deriving periods from dateFrom when given.
 //
@@ -29,24 +29,6 @@ type MeritDriverInput<F> = {
 
 function toMeritDate(iso: string): string {
   return iso.replace(/-/g, '');
-}
-
-function defaultEndDate(): string {
-  return toMeritDate(new Date().toISOString().slice(0, 10));
-}
-
-// Calendar months covered by two ISO dates, both ends included.
-function monthsBetween(fromIso: string, toIso: string): number {
-  const from = new Date(fromIso);
-  const to   = new Date(toIso);
-  const months = (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
-  return Math.max(1, months + 1);
-}
-
-function resolvePeriod(filters: { dateTo?: string; dateFrom?: string; periods?: number }): { endDate: string; perCount: number } {
-  const endDate = filters.dateTo ? toMeritDate(filters.dateTo) : defaultEndDate();
-  const perCount = filters.periods ?? (filters.dateFrom && filters.dateTo ? monthsBetween(filters.dateFrom, filters.dateTo) : 1);
-  return { endDate, perCount };
 }
 
 function meritTimestamp(): string {
@@ -83,28 +65,6 @@ type MeritRow = {
   Balance: (number | null)[] | null;
 };
 
-// ==== Period column labels ====
-// Merit quirk: responses carry no period dates, so labels are derived from EndDate and PerCount.
-
-function monthStart(endDate: string, monthsBack: number): Date {
-  return new Date(Date.UTC(Number(endDate.slice(0, 4)), Number(endDate.slice(4, 6)) - 1 - monthsBack, 1));
-}
-
-// Merit quirk: Balance[0] is EndDate itself, every later value is an earlier month's last day.
-function balancePeriodLabels(endDate: string, perCount: number): string[] {
-  return Array.from({ length: perCount }, (_, i) => {
-    const start = monthStart(endDate, i);
-    const day = i === 0 ? endDate.slice(6, 8) : new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
-    return `${day}.${String(start.getUTCMonth() + 1).padStart(2, '0')}.${start.getUTCFullYear()}`;
-  });
-}
-
-function pnlPeriodLabels(endDate: string, perCount: number): string[] {
-  return Array.from({ length: perCount }, (_, i) =>
-    monthStart(endDate, i).toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }),
-  );
-}
-
 // Flatten Merit report rows into a simple table: Description | one column per label.
 // RowType 1 = section header (no balance), 2/3 = account, 4 = subtotal/formula.
 // Merit quirk: getprofitrep appends a total to Balance. Only labeled periods are kept.
@@ -124,20 +84,19 @@ function flattenMeritRows(data: unknown, periodLabels: string[]): Record<string,
   });
 }
 
-export async function runMeritPnlDriver({ type, config, secret, filters }: MeritDriverInput<PnlFetchFiltersModel>): Promise<RawReport> {
+export async function runMeritPnlDriver({ type, secret, filters }: MeritDriverInput<PnlFetchFiltersModel>): Promise<RawReport> {
   const { apiKey, apiId } = secret as MeritSecret;
-  const { depFilter }     = config as MeritConfig;
   const baseUrl           = MERIT_BASE_URLS[type];
-  const { endDate, perCount } = resolvePeriod(filters);
+  const { endDate, perCount } = resolvePeriods(filters);
 
   const data = await meritPost(baseUrl, 'getprofitrep', apiId, apiKey, {
-    EndDate: endDate,
+    EndDate: toMeritDate(endDate),
     PerCount: perCount,
-    DepFilter: depFilter ?? '',
   });
 
+  const labels = pnlPeriods(endDate, perCount).map((p) => p.label);
   return {
-    sheets: [{ name: 'pnl', rows: flattenMeritRows(data, pnlPeriodLabels(endDate, perCount)) }],
+    sheets: [{ name: 'pnl', rows: flattenMeritRows(data, labels) }],
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -145,12 +104,14 @@ export async function runMeritPnlDriver({ type, config, secret, filters }: Merit
 export async function runMeritFinancialPositionDriver({ type, secret, filters }: MeritDriverInput<FinancialPositionFetchFiltersModel>): Promise<RawReport> {
   const { apiKey, apiId } = secret as MeritSecret;
   const baseUrl           = MERIT_BASE_URLS[type];
-  const { endDate, perCount } = resolvePeriod(filters);
+  const { endDate, perCount } = resolvePeriods(filters);
 
-  const data = await meritPost(baseUrl, 'getbalancerep', apiId, apiKey, { EndDate: endDate, PerCount: perCount });
+  const data = await meritPost(baseUrl, 'getbalancerep', apiId, apiKey, { EndDate: toMeritDate(endDate), PerCount: perCount });
 
+  // Merit quirk: Balance[0] is EndDate itself, every later value is an earlier month's last day.
+  const labels = balancePeriodEnds(endDate, perCount).map(balancePeriodLabel);
   return {
-    sheets: [{ name: 'financial_position', rows: flattenMeritRows(data, balancePeriodLabels(endDate, perCount)) }],
+    sheets: [{ name: 'financial_position', rows: flattenMeritRows(data, labels) }],
     fetchedAt: new Date().toISOString(),
   };
 }

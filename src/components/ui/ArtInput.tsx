@@ -4,7 +4,7 @@ import React, { useCallback, useId, useRef, useState, type Ref } from 'react';
 import { ArtIcon, ArtIconProps } from './ArtIcon';
 import ArtIconButton from './ArtIconButton';
 import ArtLabel from './ArtLabel';
-import ArtHelperText from './ArtHelperText';
+import ArtHelperText, { type ArtHelpLink } from './ArtHelperText';
 import { useArtDebounced } from './art.hooks';
 import { type ArtColor, ART_COLOR_CLASS } from './art.types';
 import { cn } from './art.utils';
@@ -14,6 +14,7 @@ interface ArtInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>
   icon?: ArtIconProps;
   clearable?: boolean;
   helperText?: string;
+  helpLink?: ArtHelpLink;
   errorText?: string;
   debounce?: boolean | number;
   onDebouncedChange?: (value: string) => void;
@@ -28,6 +29,7 @@ function ArtInput({
   icon,
   clearable,
   helperText,
+  helpLink,
   errorText,
   debounce: debounceMs = false,
   onDebouncedChange,
@@ -112,7 +114,7 @@ function ArtInput({
           />
         )}
       </div>
-      <ArtHelperText errorText={errorText} helperText={helperText} />
+      <ArtHelperText errorText={errorText} helperText={helperText} helpLink={helpLink} />
     </div>
   );
 }

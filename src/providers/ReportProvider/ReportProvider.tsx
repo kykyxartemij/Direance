@@ -59,7 +59,7 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
     setReports((prev) => prev.map((r) => {
       if (r.id !== id) return r;
       if (!mapping) return { ...r, mapping: undefined, mapped: undefined };
-      const mapped = buildMappedReport(r, mapping);
+      const mapped = buildMappedReport(r, mapping.config);
       return { ...r, mapping, mapped };
     }));
   }

@@ -12,7 +12,7 @@ Run commands from the repo root. The script loads `.env` itself: never read `.en
 ## 1. Read the report
 
 ```bash
-npx tsx --conditions=react-server .claude/skills/create-mapping-from-connection/mapping-from-connection.ts read <connectionId>
+npx tsx --conditions=react-server scripts/mapping-from-connection.ts read <connectionId>
 ```
 
 `--conditions=react-server` is required: it lets the `server-only` imports load outside Next.
@@ -33,8 +33,8 @@ Write `draft.json` to the scratchpad, never into the repo:
   "linkConnection": false,
   "rowMappings": [
     { "sourceName": "Varad", "displayName": "Assets" },
-    { "sourceName": "Kokku käibevarad", "displayName": "Total current assets", "nameColor": "primary" },
-    { "sourceName": "Kokku varad", "displayName": "Total assets", "nameColor": "success" }
+    { "sourceName": "Kokku käibevarad", "displayName": "Total current assets" },
+    { "sourceName": "Kokku varad", "displayName": "Total assets" }
   ]
 }
 ```
@@ -43,14 +43,13 @@ Rules:
 - One entry per `sourceNames` value, same order, `sourceName` copied exactly.
 - Name format: `<Provider> <Country> <Report> -> <Target>`.
 - Translate with standard accounting terms. Reuse wording from global mappings in `prisma/seed.ts` when the same row exists there.
-- Subtotal rows (`Kokku …`, or the source language's "total"): `nameColor: "primary"`.
-- Grand totals and the final result row: `nameColor: "success"`.
-- Other rows: no color. Set `hidden` only when the user asks.
+- No `nameColor` or `valueColor`: global mappings stay neutral. Colors come from Export Settings categories.
+- Set `hidden` only when the user asks.
 
 ## 3. Dry run
 
 ```bash
-npx tsx --conditions=react-server .claude/skills/create-mapping-from-connection/mapping-from-connection.ts create <connectionId> <draft.json> --dry-run
+npx tsx --conditions=react-server scripts/mapping-from-connection.ts create <connectionId> <draft.json> --dry-run
 ```
 
 Writes nothing. Fails on unmapped or unknown rows, a validator error, duplicate output headers, or an existing mapping with that name. Fix the draft and rerun.
@@ -60,7 +59,7 @@ Writes nothing. Fails on unmapped or unknown rows, a validator error, duplicate 
 Show the user the name, scope, whether the connection gets linked, and the full `sourceName -> displayName` list. Create only after they approve:
 
 ```bash
-npx tsx --conditions=react-server .claude/skills/create-mapping-from-connection/mapping-from-connection.ts create <connectionId> <draft.json>
+npx tsx --conditions=react-server scripts/mapping-from-connection.ts create <connectionId> <draft.json>
 ```
 
 ## 5. Report

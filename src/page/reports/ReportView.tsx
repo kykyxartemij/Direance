@@ -242,14 +242,20 @@ export default function ReportView({ reports, loading }: ReportViewProps) {
         </div>
       </div>
 
-      <ArtDataTable<Row>
-        columns={buildColumns(headers, rowIndents, rowColors, valueColorByHeader, showTotal)}
-        data={rows}
-        rowKey={(_, index) => String(index)}
-        rowClassName={(row, index) => getRowClass(row, index, valueHeaders, rowIndents)}
-        emptyMessage="No rows found"
-        lastColRightAlign={false}
-      />
+      {headers.length === 0 ? (
+        <p className="mt-8 text-center text-sm art-text-muted">
+          No mapped reports yet. Pick a mapping on the connection to show its data here.
+        </p>
+      ) : (
+        <ArtDataTable<Row>
+          columns={buildColumns(headers, rowIndents, rowColors, valueColorByHeader, showTotal)}
+          data={rows}
+          rowKey={(_, index) => String(index)}
+          rowClassName={(row, index) => getRowClass(row, index, valueHeaders, rowIndents)}
+          emptyMessage="No rows found"
+          lastColRightAlign={false}
+        />
+      )}
       {/* view === 'excel' && <ExcelViewer workbook={buildProcessedWorkbook(headers, rows)} fixedSheet="Report" /> */}
     </div>
   );

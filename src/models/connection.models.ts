@@ -72,9 +72,7 @@ export type ConnectionModel = Prisma.ConnectionGetPayload<{ select: typeof CONNE
 // Discriminated by yup.lazy() on the sibling `type` field — InferType can't resolve that to a
 // union, so ConnectionConfig/ConnectionSecret below stay hand-typed.
 
-const meritConfigFields = {
-  depFilter: yup.string().trim().optional(),
-};
+const meritConfigFields = {};
 const MeritConfigValidator = yup.object(meritConfigFields);
 export type MeritConfig = yup.InferType<typeof MeritConfigValidator>;
 
@@ -88,16 +86,13 @@ export type MeritSecret = yup.InferType<typeof MeritSecretValidator>;
 const odooConfigFields = {
   url: yup.string().trim().url('Must be a valid URL').required('URL is required'),
   db: yup.string().trim().min(1, 'Database is required').required('Database is required'),
-  username: yup.string().trim().min(1, 'Username is required').required('Username is required'),
-  journalIds: yup.array(yup.number().required()).optional(),
-  accountPrefix: yup.string().trim().optional(),
 };
 const OdooConfigValidator = yup.object(odooConfigFields);
 export type OdooConfig = yup.InferType<typeof OdooConfigValidator>;
 
-// Not trimmed — a password can intentionally have leading/trailing spaces.
 const OdooSecretValidator = yup.object({
-  password: yup.string().min(1, 'Password is required').required('Password is required'),
+  username: yup.string().trim().min(1, 'Login email is required').required('Login email is required'),
+  apiKey: yup.string().trim().min(1, 'API key is required').required('API key is required'),
 });
 export type OdooSecret = yup.InferType<typeof OdooSecretValidator>;
 
